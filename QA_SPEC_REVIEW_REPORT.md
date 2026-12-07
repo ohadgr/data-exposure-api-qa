@@ -4,23 +4,22 @@
 
 | Document | Path | Version / freshness |
 | --- | --- | --- |
-| API spec | `/Users/ohadgil-roy/Desktop/projects/data-exposure-api-qa/DATA_EXPOSURE_API_SPEC.md` | Header says "Revision 0.1". The file was last modified 2026-12-02 17:11 local time. |
-| HLD | Not supplied | No HLD file is in the working directory. Questions that depend on design are flagged "HLD-dependent". |
+| API spec | [`DATA_EXPOSURE_API_SPEC.md`](DATA_EXPOSURE_API_SPEC.md) | Revision 0.1, GitHub `main` file blob `2c505b7a2859416061d9cd505c49b524094a12f5`. |
+| HLD | Not supplied | Design-dependent questions remain open where applicable. |
 
-The directory is not a Git repository, so I can't check commits or uncommitted changes. I can't verify freshness beyond the file's modification time. Spec §7 says the spec is the sole contract for the review phase.
+The API specification is the contract for this review. The test matrix preserves the existing case IDs.
 
 ## 2. Prioritized findings
 
 Priority: **P1** blocks test design or risks a security or data-integrity defect. **P2** leaves an expected result open. **P3** is minor or an inconsistency.
 
-### P1
+### Resolved contract finding
 
-**F1. Audit and status writes: partial-failure behavior is unspecified (§5)**
-- Affected tests: a status update where the status write succeeds but the audit write fails, and the reverse.
-- Spec gap: §5 says a successful update records an audit entry and a rejected update creates none. Nothing covers one write succeeding and the other failing.
-- Question: When the status update and the audit write can't both commit, should the API return a 5xx? Should the finding keep its old status, with no audit entry? Is the update atomic?
-- Who: **Engineering**
-- Harness note: fault injection on the audit store would be needed. §7 doesn't promise it.
+**F1. Audit-write failure and rollback (§5)**
+- Contract: the status update and audit entry commit together. If the audit write fails, the API returns `500 AUDIT_WRITE_FAILED`, rolls back the update, and leaves no audit entry for the attempted transition.
+- Affected test: T23. The expected result is defined. Execution requires audit-write fault injection and a test-only audit reader.
+
+### P1
 
 **F2. Concurrent updates to the same finding are unspecified (§5)**
 - Affected tests:
@@ -161,7 +160,7 @@ Priority: **P1** blocks test design or risks a security or data-integrity defect
 | T9 | Any list request | `cursor=garbage` | `400 INVALID_CURSOR`. |
 | T10 | Finding in tenant A | A analyst and viewer in tenant A `GET /v1/findings/{id}` | `200`, all fields present. |
 | T11 | Finding in tenant B | Tenant A user `GET /v1/findings/{id}`, and an unknown ID | `404 FINDING_NOT_FOUND`. |
-| T12 | Independent `OPEN` finding | Analyst `PATCH` with `ACKNOWLEDGED` | `200`, `status=ACKNOWLEDGED`, `updatedAt` refreshed (newer than `detectedAt`). A later GET matches. An audit entry has actor, old and new status, and a timestamp (**needs harness audit access**). |
+| T12 | Independent `OPEN` finding | Analyst `PATCH` with `ACKNOWLEDGED`, then `GET` the same finding | `200`, `status=ACKNOWLEDGED`, and refreshed `updatedAt` per §5. The GET reflects the update and returns the same `updatedAt` as PATCH. Strict timestamp ordering is unspecified. The audit entry records the actor, old and new status, and timestamp (**needs harness audit access**). |
 | T13 | Independent `ACKNOWLEDGED` finding | Analyst `PATCH` with `RESOLVED` and a non-empty `reason` | `200`, `status=RESOLVED`. The audit entry includes the reason (**harness**). |
 | T14 | `ACKNOWLEDGED` finding | `PATCH RESOLVED` with a missing, empty or non-string reason | `400 INVALID_REASON`. The finding is unchanged, with no audit entry (**harness**). |
 | T15 | `OPEN` finding | `PATCH RESOLVED` with a valid reason (skip) | `409 INVALID_TRANSITION`. Unchanged, no audit entry. |
@@ -173,11 +172,16 @@ Priority: **P1** blocks test design or risks a security or data-integrity defect
 | T21 | No, invalid or expired token | Call each endpoint | `401 UNAUTHENTICATED`. |
 | T22 | Rejected requests | Check the response body | The body matches the §6 `error.code` and `error.message` shape. |
 
+### Contract-defined, blocked on harness capabilities
+
+| # | Preconditions | Action | Expected result | Finding |
+| --- | --- | --- | --- | --- |
+| T23 | Independent `OPEN` finding, audit-write fault injection and a test-only audit reader | Capture the original finding, force audit-write failure during a valid `PATCH` to `ACKNOWLEDGED`, then read the finding and audit store | `500 AUDIT_WRITE_FAILED` with the §6 error format. The subsequent GET returns the original `status` and `updatedAt`. No audit entry exists for the attempted transition. | F1 |
+
 ### Open (blocked on findings)
 
 | # | Preconditions | Action | Expected result | Finding |
 | --- | --- | --- | --- | --- |
-| T23 | A healthy finding, audit store failing | `PATCH` a valid transition | **Open**: response, finding state and audit entry | F1 |
 | T24 | An `OPEN` finding | Two analysts `PATCH ACKNOWLEDGED` at the same time | **Open**: responses, one or two audit entries, `updatedAt` | F2 |
 | T25 | An `ACKNOWLEDGED` finding | Concurrent `RESOLVED` requests with different reasons | **Open**: which reason is stored | F2 |
 | T26 | A finding already acknowledged by request 1 | Replay the same `PATCH` | **Open**: `200` or `409`, and the number of audit entries | F3 |
@@ -202,4 +206,4 @@ Priority: **P1** blocks test design or risks a security or data-integrity defect
 - At least two tenants, and viewer and analyst identities in each.
 - Control over `detectedAt` for ties (T34) and for more than 100 findings (T6–T8).
 
-Because there is no HLD, F1, F2, F11 and F13 may also be answered by the design. Please share it if one exists.
+Because there is no HLD, F2, F11 and F13 may also be answered by the design. Please share it if one exists.
