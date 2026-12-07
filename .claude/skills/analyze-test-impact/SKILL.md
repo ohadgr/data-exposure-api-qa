@@ -42,7 +42,8 @@ A newer edit alone does not make a behavior approved. If the spec and the review
 
 ## Run the relevant tests
 
-- Pick the narrowest Maven invocation that covers the affected tests, for example `mvn -q test -Dtest=ClassName#method`. Run it against the comparison target. For a commit target other than HEAD, use a temporary `git worktree` rather than switching the user's checkout, and remove it afterward.
+- Pick the narrowest Maven invocation that covers the affected tests, for example `mvn test -Dtest=ClassName#method`.
+- If the comparison target is a commit, including `HEAD`, run the tests in a temporary detached Git worktree checked out at that exact commit. Remove the temporary worktree afterward. If the target is `working-tree`, run the tests in the current working tree.
 - Run only when feasible: the build resolves, and any required simulator, base URL, or credentials are available. Read configuration from the project's test configuration and do not print secrets.
 - If the run is not feasible, say which blocker prevented it. Do not substitute reasoning for an observed result.
 - Record the exact command, exit status, and the pass, fail, and skip counts. Quote failing assertion messages.
