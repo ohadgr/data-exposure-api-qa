@@ -1,5 +1,4 @@
-___
-
+---
 name: qa-spec-review
 
 description: Review an API specification for testability and identify gaps that affect test design.
