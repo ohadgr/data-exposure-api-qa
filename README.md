@@ -30,6 +30,27 @@ The [API specification](DATA_EXPOSURE_API_SPEC.md) defines expected behavior. Th
 | [`review-api-test`](.claude/skills/review-api-test/SKILL.md) | Review the implementation against the contract and the selected case. |
 | [`analyze-test-impact`](.claude/skills/analyze-test-impact/SKILL.md) | Map a Git diff to affected behavior and tests, distinguish a regression from an approved contract change, and report observed test results. |
 
+### Build the test suite
+
+```mermaid
+flowchart LR
+    A["API spec"] --> B["Review spec and write STD"]
+    B --> C["Implement T12 and T15"]
+    C --> D["Review code"]
+    D --> E["Run tests and save baseline"]
+```
+
+### Analyze a Git change
+
+```mermaid
+flowchart TD
+    A["Git diff + API spec + STD"] --> B["Identify and run affected tests"]
+    B --> C{"How is the change classified?"}
+    C --> D["Regression: keep the assertion"]
+    C --> E["Approved change: propose a test update"]
+    C --> F["Unclear contract: ask for clarification"]
+```
+
 ## Reproduce the impact-analysis demo
 
 1. Start with a clean working tree and a passing suite. Run `git rev-parse --short HEAD` to record the baseline commit.
